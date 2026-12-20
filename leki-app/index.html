@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Apteczka</title>
+<style>
+:root{--bg:#f4f6f7;--card:#fff;--text:#1b1f23;--muted:#5f6b76;--accent:#0f766e;--accent-text:#fff;--line:#d9e0e4;--red:#b3261e;--orange:#9a5b00;--green:#1b6e2d;--redbg:#fdecea;--orangebg:#fff3dc;--greenbg:#e6f4ea}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1316;--card:#1a2025;--text:#e8ecef;--muted:#98a4ae;--accent:#2bb3a3;--accent-text:#04201c;--line:#2d363d;--redbg:#3a1e1c;--orangebg:#3a2d12;--greenbg:#16301a;--red:#f08c85;--orange:#f0b24a;--green:#7bcf80}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top));background:var(--accent);color:var(--accent-text)}
+header h1{margin:0;font-size:20px}
+button{font:inherit;color:inherit}
+.icon{background:transparent;border:0;font-size:22px;color:inherit;padding:4px 8px;cursor:pointer}
+main{max-width:560px;margin:0 auto;padding:16px 16px 96px}
+label{display:block;margin:12px 0 0;font-size:14px;color:var(--muted)}
+input{display:block;width:100%;margin-top:4px;padding:12px;font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px}
+input:focus{outline:2px solid var(--accent);outline-offset:0}
+.hint{font-size:13px;color:var(--muted);margin:4px 0 0}
+.primary{display:block;width:100%;margin-top:16px;padding:14px;border:0;border-radius:12px;background:var(--accent);color:var(--accent-text);font-weight:600;cursor:pointer}
+.primary.big{padding:18px;font-size:18px;margin-top:0}
+.primary:disabled{opacity:.5}
+.secondary{padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer}
+.seg{display:grid;grid-template-columns:1fr 1fr;margin-top:16px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{padding:12px;border:0;background:var(--card);cursor:pointer}
+.seg button.on{background:var(--accent);color:var(--accent-text);font-weight:600}
+.deadline{margin-top:14px;padding:12px;border-radius:10px;background:var(--card);border:1px dashed var(--line);font-weight:600}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:1fr 1fr;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{padding:14px;border:0;background:transparent;cursor:pointer;color:var(--muted)}
+nav button.on{color:var(--accent);font-weight:700}
+.card{margin-top:12px;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.card h3{margin:0 0 4px;font-size:17px}
+.card .meta{font-size:13px;color:var(--muted)}
+.chip{display:inline-block;margin-top:8px;padding:3px 10px;border-radius:99px;font-size:13px;font-weight:600}
+.chip.red{background:var(--redbg);color:var(--red)}
+.chip.orange{background:var(--orangebg);color:var(--orange)}
+.chip.green{background:var(--greenbg);color:var(--green)}
+.card .row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px}
+.toolbar{display:flex;gap:8px;align-items:center}
+.toolbar input{margin:0}
+#toast{position:fixed;left:16px;right:16px;bottom:76px;z-index:30;padding:12px 14px;border-radius:12px;background:#222;color:#fff;font-size:14px;display:none}
+#scanner{position:fixed;inset:0;z-index:20;background:#000;display:none}
+#scanner video{width:100%;height:100%;object-fit:cover}
+#reticle{position:absolute;left:50%;top:42%;width:72vmin;height:48vmin;transform:translate(-50%,-50%);border:3px solid rgba(255,255,255,.85);border-radius:16px;box-shadow:0 0 0 100vmax rgba(0,0,0,.45)}
+#scanMsg{position:absolute;left:16px;right:16px;top:max(16px,env(safe-area-inset-top));color:#fff;text-align:center;font-size:15px;text-shadow:0 1px 3px #000}
+#scanBtns{position:absolute;left:16px;right:16px;bottom:max(24px,env(safe-area-inset-bottom));display:flex;gap:12px}
+#scanBtns button{flex:1;padding:14px;border:0;border-radius:12px;font-weight:600;background:rgba(255,255,255,.92);color:#111}
+dialog{width:min(92vw,520px);border:0;border-radius:16px;padding:18px;background:var(--card);color:var(--text)}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+dialog h2{margin:0 0 4px;font-size:18px}
+.dlgbtns{display:flex;gap:8px;margin-top:16px}
+.dlgbtns button{flex:1}
+</style>
+</head>
+<body>
+<header>
+  <h1>Apteczka</h1>
+  <button class="icon" id="btnSettings" aria-label="Ustawienia">⚙</button>
+</header>
+
+<main>
+  <section id="viewAdd">
+    <button class="primary big" id="btnScan" type="button">Skanuj kod z opakowania</button>
+    <p class="hint">Kod 2D (kwadracik) ma w sobie datę ważności. Zwykły kod kreskowy też działa, ale datę wpiszesz sam.</p>
+
+    <form id="form" autocomplete="off">
+      <label>Kod (GTIN / EAN)
+        <input id="gtin" inputmode="numeric" placeholder="skan albo wpisz ręcznie">
+      </label>
+      <label>Nazwa leku
+        <input id="name" placeholder="np. Ibuprom 200 mg">
+      </label>
+      <p class="hint" id="nameHint"></p>
+
+      <div class="seg" role="group" aria-label="Stan opakowania">
+        <button type="button" id="stClosed" class="on">Zamknięte</button>
+        <button type="button" id="stOpen">Otwarte</button>
+      </div>
+
+      <label>Ważność z opakowania
+        <input id="pack" placeholder="np. 12.2027 albo 31.12.2027">
+      </label>
+      <p class="hint" id="packOut"></p>
+
+      <div id="openFields" hidden>
+        <label>Data otwarcia
+          <input id="opened" type="date">
+        </label>
+        <label>Ważność po otwarciu (w dniach, z ulotki)
+          <input id="days" type="number" inputmode="numeric" min="1" placeholder="np. 28">
+        </label>
+      </div>
+
+      <div class="deadline" id="deadline">Termin: uzupełnij dane</div>
+
+      <label>Seria (opcjonalnie)
+        <input id="lot">
+      </label>
+      <label>Uwagi (opcjonalnie)
+        <input id="notes" placeholder="np. szuflada w kuchni">
+      </label>
+      <button class="primary" id="btnSave" type="submit">Zapisz do arkusza</button>
+    </form>
+  </section>
+
+  <section id="viewList" hidden>
+    <div class="toolbar">
+      <input id="filter" type="search" placeholder="Szukaj leku">
+      <button class="secondary" id="btnRefresh" type="button">Odśwież</button>
+    </div>
+    <div id="items"></div>
+  </section>
+</main>
+
+<nav>
+  <button id="tabAdd" class="on" type="button">Dodaj</button>
+  <button id="tabList" type="button">Lista</button>
+</nav>
+
+<div id="scanner">
+  <video id="video" playsinline muted></video>
+  <div id="reticle"></div>
+  <div id="scanMsg">Skieruj aparat na kod na pudełku</div>
+  <div id="scanBtns">
+    <button id="btnTorch" type="button" hidden>Latarka</button>
+    <button id="btnCloseScan" type="button">Zamknij</button>
+  </div>
+</div>
+
+<dialog id="dlg">
+  <h2>Ustawienia</h2>
+  <p class="hint">Adres i hasło ze skryptu Google (patrz instrukcja). Zapisują się tylko w tym telefonie.</p>
+  <label>Adres aplikacji internetowej (kończy się na /exec)
+    <input id="cfgUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec">
+  </label>
+  <label>Hasło (TOKEN ze skryptu)
+    <input id="cfgToken" type="password" autocomplete="off">
+  </label>
+  <p class="hint" id="cfgOut"></p>
+  <div class="dlgbtns">
+    <button class="secondary" id="cfgTest" type="button">Testuj</button>
+    <button class="secondary" id="cfgCancel" type="button">Zamknij</button>
+    <button class="primary" id="cfgSave" type="button" style="margin:0">Zapisz</button>
+  </div>
+</dialog>
+
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+
+// <parser>
+function pad2(n){ return String(n).padStart(2,'0'); }
+function lastDay(y,m){ return new Date(y,m,0).getDate(); }
+function isoOf(y,m,d){ return y+'-'+pad2(m)+'-'+pad2(d); }
+function validYYMMDD(v){
+  if(!/^\d{6}$/.test(v)) return false;
+  const m = +v.slice(2,4), d = +v.slice(4,6);
+  return m>=1 && m<=12 && d<=31;
+}
+function yymmddToISO(v){
+  const y = 2000 + (+v.slice(0,2)), m = +v.slice(2,4);
+  let d = +v.slice(4,6);
+  if(d===0) d = lastDay(y,m);
+  return isoOf(y,m,d);
+}
+function normGTIN(digits){
+  if(!/^\d{8,14}$/.test(digits)) return null;
+  return digits.padStart(14,'0');
+}
+function parseCode(raw){
+  const GS = '\x1d';
+  let s = String(raw).trim().replace(/^\][A-Za-z][0-9]/,'').replace(/\u241d/g,GS);
+  if(/^\d{8,14}$/.test(s)) return {gtin:normGTIN(s), kind:'ean'};
+  const out = {kind:'gs1'};
+  let i = 0;
+  while(i < s.length){
+    const ai = s.substr(i,2);
+    if(ai==='01'){ out.gtin = s.substr(i+2,14); i += 16; }
+    else if(ai==='17' || ai==='15'){ const v = s.substr(i+2,6); if(validYYMMDD(v)) out.expiry = yymmddToISO(v); i += 8; }
+    else if(ai==='11'){ i += 8; }
+    else if(ai==='10' || ai==='21'){
+      const j = s.indexOf(GS, i+2);
+      let v;
+      if(j<0){
+        v = s.substr(i+2); i = s.length;
+        const m = v.match(/17(\d{6})$/);
+        if(!out.expiry && m && validYYMMDD(m[1])){ out.expiry = yymmddToISO(m[1]); v = v.slice(0,-8); out.uncertain = true; }
+      } else { v = s.substr(i+2, j-(i+2)); i = j+1; }
+      out[ai==='10' ? 'lot' : 'serial'] = v;
+    }
+    else if(s[i]===GS){ i++; }
+    else { out.bad = true; break; }
+  }
+  if(out.gtin && /^\d{14}$/.test(out.gtin)) return out;
+  return {gtin:null, kind:'unknown'};
+}
+function parseUserDate(str){
+  str = (str||'').trim();
+  let m;
+  if((m = str.match(/^(\d{4})-(\d{2})-(\d{2})$/))) return okDate(+m[1],+m[2],+m[3]);
+  if((m = str.match(/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})$/))) return okDate(+m[3],+m[2],+m[1]);
+  if((m = str.match(/^(\d{1,2})[.\/-](\d{4})$/))) return okDate(+m[2],+m[1],0);
+  if((m = str.match(/^(\d{4})[.\/-](\d{1,2})$/))) return okDate(+m[1],+m[2],0);
+  return null;
+}
+function okDate(y,m,d){
+  if(m<1||m>12||y<2000||y>2100) return null;
+  const ld = lastDay(y,m);
+  if(d===0) d = ld;
+  if(d<1||d>ld) return null;
+  return isoOf(y,m,d);
+}
+function addDays(iso,n){
+  const [y,m,d] = iso.split('-').map(Number);
+  const t = new Date(Date.UTC(y,m-1,d+n));
+  return isoOf(t.getUTCFullYear(), t.getUTCMonth()+1, t.getUTCDate());
+}
+function daysBetween(aISO,bISO){
+  const a = aISO.split('-').map(Number), b = bISO.split('-').map(Number);
+  return Math.round((Date.UTC(b[0],b[1]-1,b[2]) - Date.UTC(a[0],a[1]-1,a[2]))/86400000);
+}
+function fmtPL(iso){ if(!iso) return ''; const [y,m,d] = iso.split('-'); return d+'.'+m+'.'+y; }
+// </parser>
+
+function todayISO(){ const t = new Date(); return isoOf(t.getFullYear(), t.getMonth()+1, t.getDate()); }
+
+// ---- ustawienia i API ----
+const cfg = {
+  get url(){ return localStorage.getItem('apt_url') || ''; },
+  get token(){ return localStorage.getItem('apt_token') || ''; }
+};
+async function api(action, data){
+  if(!cfg.url){ openSettings(); throw new Error('Najpierw wpisz adres skryptu w ustawieniach.'); }
+  let res;
+  try{
+    res = await fetch(cfg.url, {method:'POST', body: JSON.stringify(Object.assign({action, token: cfg.token}, data||{}))});
+  }catch(e){ throw new Error('Brak połączenia z arkuszem. Sprawdź internet i adres w ustawieniach.'); }
+  let j;
+  try{ j = await res.json(); }catch(e){ throw new Error('Skrypt nie odpowiedział poprawnie. Sprawdź, czy wdrożenie ma dostęp "Każdy" i adres kończy się na /exec.'); }
+  if(!j.ok) throw new Error(j.error || 'Błąd skryptu');
+  return j;
+}
+let toastTimer;
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=> t.style.display='none', 3500);
+}
+
+// ---- formularz ----
+let isOpen = false;
+function setOpen(v){
+  isOpen = v;
+  $('#stOpen').classList.toggle('on', v);
+  $('#stClosed').classList.toggle('on', !v);
+  $('#openFields').hidden = !v;
+  if(v && !$('#opened').value) $('#opened').value = todayISO();
+  updateDeadline();
+}
+function computeDeadline(){
+  const pack = parseUserDate($('#pack').value);
+  if(!isOpen) return pack ? {iso:pack, why:'data z opakowania'} : null;
+  const od = parseUserDate($('#opened').value);
+  const n = parseInt($('#days').value, 10);
+  const after = (od && n>0) ? addDays(od, n) : null;
+  if(after && pack) return after < pack ? {iso:after, why:n+' dni po otwarciu'} : {iso:pack, why:'data z opakowania (wcześniejsza)'};
+  if(after) return {iso:after, why:n+' dni po otwarciu'};
+  if(pack) return {iso:pack, why:'data z opakowania (uzupełnij dni po otwarciu)'};
+  return null;
+}
+function updateDeadline(){
+  const raw = $('#pack').value.trim();
+  const p = parseUserDate(raw);
+  $('#packOut').textContent = raw ? (p ? '→ ' + fmtPL(p) : 'Nie rozumiem daty. Wpisz np. 12.2027 albo 31.12.2027.') : '';
+  const d = computeDeadline();
+  $('#deadline').textContent = d ? 'Termin: ' + fmtPL(d.iso) + ' (' + d.why + ')' : 'Termin: uzupełnij dane';
+}
+function resetForm(){
+  ['gtin','name','pack','days','lot','notes'].forEach(id => $('#'+id).value = '');
+  $('#opened').value = ''; $('#nameHint').textContent = '';
+  setOpen(false);
+}
+async function lookupName(gtin){
+  $('#nameHint').textContent = 'Szukam w bazie…';
+  try{
+    const j = await api('lookup', {gtin});
+    if(j.found){
+      if(!$('#name').value) $('#name').value = j.name || '';
+      if(j.openDays && !$('#days').value) $('#days').value = j.openDays;
+      $('#nameHint').textContent = 'Lek znany z Twojej bazy.';
+    }else{
+      $('#nameHint').textContent = 'Nowy lek. Wpisz nazwę, zapamiętam ją na przyszłość.';
+      if(!$('#name').value) $('#name').focus();
+    }
+  }catch(e){ $('#nameHint').textContent = e.message; }
+  updateDeadline();
+}
+function applyCode(raw){
+  const p = parseCode(raw);
+  if(!p.gtin){ toast('Nie rozpoznaję tego kodu: ' + String(raw).slice(0,30)); return; }
+  $('#gtin').value = p.gtin;
+  if(p.expiry) $('#pack').value = fmtPL(p.expiry);
+  if(p.lot) $('#lot').value = p.lot;
+  updateDeadline();
+  if(p.kind==='ean') toast('Kod kreskowy bez daty. Wpisz datę ważności z pudełka.');
+  else if(p.uncertain) toast('Sprawdź datę ważności, kod miał nietypowy zapis.');
+  else toast('Kod zeskanowany' + (p.expiry ? ', data ważności wczytana.' : '.'));
+  lookupName(p.gtin);
+}
+
+$('#stClosed').onclick = () => setOpen(false);
+$('#stOpen').onclick = () => setOpen(true);
+['pack','opened','days'].forEach(id => $('#'+id).addEventListener('input', updateDeadline));
+$('#gtin').addEventListener('change', () => {
+  const g = normGTIN($('#gtin').value.replace(/\D/g,''));
+  if(g){ $('#gtin').value = g; lookupName(g); }
+});
+
+$('#form').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const gtin = normGTIN($('#gtin').value.replace(/\D/g,''));
+  const name = $('#name').value.trim();
+  const d = computeDeadline();
+  if(!gtin) return toast('Podaj kod leku (zeskanuj albo wpisz).');
+  if(!name) return toast('Podaj nazwę leku.');
+  if(!d) return toast('Brak terminu ważności. Uzupełnij datę.');
+  if(isOpen && !(parseInt($('#days').value,10) > 0)) return toast('Dla otwartego opakowania podaj ważność po otwarciu w dniach.');
+  const item = {
+    gtin, name,
+    state: isOpen ? 'otwarte' : 'zamknięte',
+    packExpiry: parseUserDate($('#pack').value) || '',
+    openedOn: isOpen ? (parseUserDate($('#opened').value) || todayISO()) : '',
+    openDays: isOpen ? parseInt($('#days').value,10) : '',
+    deadline: d.iso,
+    lot: $('#lot').value.trim(),
+    notes: $('#notes').value.trim()
+  };
+  const btn = $('#btnSave'); btn.disabled = true; btn.textContent = 'Zapisuję…';
+  try{
+    await api('add', {item});
+    toast('Zapisano: ' + name + ', termin ' + fmtPL(item.deadline));
+    resetForm();
+    window.scrollTo({top:0, behavior:'smooth'});
+  }catch(e){ toast(e.message); }
+  finally{ btn.disabled = false; btn.textContent = 'Zapisz do arkusza'; }
+});
+
+// ---- lista ----
+let allItems = [];
+function chipFor(deadline){
+  const n = daysBetween(todayISO(), deadline);
+  if(n < 0) return ['red', 'Przeterminowany ' + (-n) + ' dni temu'];
+  if(n === 0) return ['red', 'Ważny do dziś'];
+  if(n <= 7) return ['red', 'Za ' + n + ' dni'];
+  if(n <= 30) return ['orange', 'Za ' + n + ' dni'];
+  return ['green', 'Za ' + n + ' dni'];
+}
+function renderItems(){
+  const q = $('#filter').value.trim().toLowerCase();
+  const box = $('#items'); box.textContent = '';
+  const list = allItems.filter(i => !q || i.name.toLowerCase().includes(q));
+  if(!list.length){ const p = document.createElement('p'); p.className = 'hint'; p.textContent = allItems.length ? 'Brak wyników.' : 'Lista jest pusta.'; box.appendChild(p); return; }
+  list.forEach(i => {
+    const [cls, txt] = chipFor(i.deadline);
+    const c = document.createElement('div'); c.className = 'card';
+    const h = document.createElement('h3'); h.textContent = i.name;
+    const m = document.createElement('div'); m.className = 'meta';
+    m.textContent = (i.state === 'otwarte' ? 'Otwarte ' + fmtPL(i.openedOn) + ' (' + i.openDays + ' dni)' : 'Zamknięte') + ' · termin ' + fmtPL(i.deadline) + (i.notes ? ' · ' + i.notes : '');
+    const row = document.createElement('div'); row.className = 'row';
+    const chip = document.createElement('span'); chip.className = 'chip ' + cls; chip.textContent = txt;
+    const b = document.createElement('button'); b.className = 'secondary'; b.type = 'button'; b.textContent = 'Zużyty / wyrzucony';
+    b.onclick = async () => {
+      if(!confirm('Oznaczyć "' + i.name + '" jako zużyty lub wyrzucony?')) return;
+      try{ await api('consume', {id: i.id}); allItems = allItems.filter(x => x.id !== i.id); renderItems(); toast('Usunięto z listy.'); }
+      catch(e){ toast(e.message); }
+    };
+    row.append(chip, b);
+    c.append(h, m, row); box.appendChild(c);
+  });
+}
+async function loadList(){
+  $('#items').textContent = 'Wczytuję…';
+  try{ const j = await api('list'); allItems = j.items || []; renderItems(); }
+  catch(e){ $('#items').textContent = e.message; }
+}
+$('#btnRefresh').onclick = loadList;
+$('#filter').addEventListener('input', renderItems);
+
+function showTab(list){
+  $('#viewAdd').hidden = list; $('#viewList').hidden = !list;
+  $('#tabAdd').classList.toggle('on', !list); $('#tabList').classList.toggle('on', list);
+  if(list) loadList();
+}
+$('#tabAdd').onclick = () => showTab(false);
+$('#tabList').onclick = () => showTab(true);
+
+// ---- ustawienia ----
+function openSettings(){
+  $('#cfgUrl').value = cfg.url; $('#cfgToken').value = cfg.token; $('#cfgOut').textContent = '';
+  if(!$('#dlg').open) $('#dlg').showModal();
+}
+$('#btnSettings').onclick = openSettings;
+$('#cfgCancel').onclick = () => $('#dlg').close();
+$('#cfgSave').onclick = () => {
+  localStorage.setItem('apt_url', $('#cfgUrl').value.trim());
+  localStorage.setItem('apt_token', $('#cfgToken').value);
+  $('#dlg').close(); toast('Ustawienia zapisane.');
+};
+$('#cfgTest').onclick = async () => {
+  localStorage.setItem('apt_url', $('#cfgUrl').value.trim());
+  localStorage.setItem('apt_token', $('#cfgToken').value);
+  $('#cfgOut').textContent = 'Łączę…';
+  try{ await api('ping'); $('#cfgOut').textContent = 'Połączenie działa.'; }
+  catch(e){ $('#cfgOut').textContent = e.message; }
+};
+
+// ---- skaner ----
+let stream = null, detector = null, scanning = false, eanTimer = null, eanCandidate = null;
+async function startScan(){
+  if(!('BarcodeDetector' in window)){
+    toast('Ta przeglądarka nie umie skanować. Użyj Chrome na Androidzie albo wpisz kod ręcznie.');
+    return;
+  }
+  try{
+    const supported = await BarcodeDetector.getSupportedFormats();
+    const want = ['data_matrix','ean_13','ean_8','upc_a','code_128'].filter(f => supported.includes(f));
+    detector = new BarcodeDetector({formats: want});
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}, width:{ideal:1920}, height:{ideal:1080}}, audio:false});
+  }catch(e){
+    toast('Nie mam dostępu do aparatu. Zezwól na aparat w ustawieniach strony.');
+    return;
+  }
+  const v = $('#video'); v.srcObject = stream; await v.play();
+  $('#scanner').style.display = 'block';
+  const track = stream.getVideoTracks()[0];
+  const caps = track.getCapabilities ? track.getCapabilities() : {};
+  $('#btnTorch').hidden = !caps.torch;
+  scanning = true; eanCandidate = null;
+  scanLoop();
+}
+function stopScan(){
+  scanning = false; clearTimeout(eanTimer);
+  if(stream){ stream.getTracks().forEach(t => t.stop()); stream = null; }
+  $('#scanner').style.display = 'none';
+}
+function finishScan(raw){
+  if(navigator.vibrate) navigator.vibrate(80);
+  stopScan(); applyCode(raw);
+}
+async function scanLoop(){
+  if(!scanning) return;
+  try{
+    const codes = await detector.detect($('#video'));
+    const dm = codes.find(c => c.format === 'data_matrix');
+    if(dm){ finishScan(dm.rawValue); return; }
+    const ean = codes.find(c => c.format !== 'data_matrix');
+    if(ean && !eanCandidate){
+      eanCandidate = ean.rawValue;
+      $('#scanMsg').textContent = 'Mam kod kreskowy. Szukam jeszcze kodu 2D z datą…';
+      eanTimer = setTimeout(() => { if(scanning) finishScan(eanCandidate); }, 2000);
+    }
+  }catch(e){}
+  setTimeout(scanLoop, 120);
+}
+let torchOn = false;
+$('#btnTorch').onclick = async () => {
+  torchOn = !torchOn;
+  try{ await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:torchOn}]}); }catch(e){ toast('Latarka niedostępna.'); }
+};
+$('#btnScan').onclick = startScan;
+$('#btnCloseScan').onclick = stopScan;
+
+// ---- start ----
+setOpen(false);
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(!cfg.url) setTimeout(openSettings, 400);
+</script>
+</body>
+</html>
