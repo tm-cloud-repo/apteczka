@@ -12,6 +12,7 @@
 :root{--bg:#f4f6f7;--card:#fff;--text:#1b1f23;--muted:#5f6b76;--accent:#0f766e;--accent-text:#fff;--line:#d9e0e4;--red:#b3261e;--orange:#9a5b00;--green:#1b6e2d;--redbg:#fdecea;--orangebg:#fff3dc;--greenbg:#e6f4ea}
 @media(prefers-color-scheme:dark){:root{--bg:#0f1316;--card:#1a2025;--text:#e8ecef;--muted:#98a4ae;--accent:#2bb3a3;--accent-text:#04201c;--line:#2d363d;--redbg:#3a1e1c;--orangebg:#3a2d12;--greenbg:#16301a;--red:#f08c85;--orange:#f0b24a;--green:#7bcf80}}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top));background:var(--accent);color:var(--accent-text)}
 header h1{margin:0;font-size:20px}
@@ -43,6 +44,13 @@ nav button.on{color:var(--accent);font-weight:700}
 .card .row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px}
 .toolbar{display:flex;gap:8px;align-items:center}
 .toolbar input{margin:0}
+#fab{position:fixed;right:16px;bottom:calc(68px + env(safe-area-inset-bottom));z-index:6;width:58px;height:58px;border-radius:50%;border:0;background:var(--accent);color:var(--accent-text);font-size:34px;line-height:1;padding:0 0 3px;box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer}
+.pack{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.pack.first{margin-top:0;padding-top:0;border-top:0}
+summary.sum{cursor:pointer;list-style:none}
+summary.sum::-webkit-details-marker{display:none}
+summary.sum h3::after{content:" ▾";color:var(--muted);font-size:14px}
+details[open] summary.sum h3::after{content:" ▴"}
 #toast{position:fixed;left:16px;right:16px;bottom:76px;z-index:30;padding:12px 14px;border-radius:12px;background:#222;color:#fff;font-size:14px;display:none}
 #scanner{position:fixed;inset:0;z-index:20;background:#000;display:none}
 #scanner video{width:100%;height:100%;object-fit:cover}
@@ -120,6 +128,8 @@ dialog h2{margin:0 0 4px;font-size:18px}
     <div id="items"></div>
   </section>
 </main>
+
+<button id="fab" type="button" aria-label="Skanuj kod z opakowania">+</button>
 
 <nav>
   <button id="tabAdd" class="on" type="button">Dodaj</button>
@@ -238,6 +248,20 @@ function daysBetween(aISO,bISO){
   return Math.round((Date.UTC(b[0],b[1]-1,b[2]) - Date.UTC(a[0],a[1]-1,a[2]))/86400000);
 }
 function fmtPL(iso){ if(!iso) return ''; const [y,m,d] = iso.split('-'); return d+'.'+m+'.'+y; }
+function groupItems(list){
+  const m = new Map();
+  list.forEach(i => { const k = i.gtin || i.name; if(!m.has(k)) m.set(k, []); m.get(k).push(i); });
+  const cmp = (a,b) => a.deadline < b.deadline ? -1 : a.deadline > b.deadline ? 1 : 0;
+  const groups = [...m.values()];
+  groups.forEach(g => g.sort(cmp));
+  groups.sort((a,b) => cmp(a[0], b[0]));
+  return groups;
+}
+function plural(n){
+  if(n === 1) return 'opakowanie';
+  const t = n % 10, h = n % 100;
+  return (t >= 2 && t <= 4 && !(h >= 12 && h <= 14)) ? 'opakowania' : 'opakowań';
+}
 // </parser>
 
 function todayISO(){ const t = new Date(); return isoOf(t.getFullYear(), t.getMonth()+1, t.getDate()); }
@@ -372,27 +396,49 @@ function chipFor(deadline){
   if(n <= 30) return ['orange', 'Za ' + n + ' dni'];
   return ['green', 'Za ' + n + ' dni'];
 }
+function packRow(i, first){
+  const [cls, txt] = chipFor(i.deadline);
+  const c = document.createElement('div'); c.className = 'pack' + (first ? ' first' : '');
+  const m = document.createElement('div'); m.className = 'meta';
+  m.textContent = (i.state === 'otwarte' ? 'Otwarte ' + fmtPL(i.openedOn) + ' (' + i.openDays + ' dni)' : 'Zamknięte') +
+    ' · termin ' + fmtPL(i.deadline) + (i.lot ? ' · seria ' + i.lot : '') + (i.notes ? ' · ' + i.notes : '');
+  const row = document.createElement('div'); row.className = 'row';
+  const chip = document.createElement('span'); chip.className = 'chip ' + cls; chip.textContent = txt;
+  const b = document.createElement('button'); b.className = 'secondary'; b.type = 'button'; b.textContent = 'Zużyty / wyrzucony';
+  b.onclick = async () => {
+    if(!confirm('Oznaczyć "' + i.name + '" jako zużyty lub wyrzucony?')) return;
+    try{ await api('consume', {id: i.id}); allItems = allItems.filter(x => x.id !== i.id); renderItems(); toast('Usunięto z listy.'); }
+    catch(e){ toast(e.message); }
+  };
+  row.append(chip, b);
+  c.append(m, row);
+  return c;
+}
 function renderItems(){
   const q = $('#filter').value.trim().toLowerCase();
   const box = $('#items'); box.textContent = '';
   const list = allItems.filter(i => !q || i.name.toLowerCase().includes(q));
   if(!list.length){ const p = document.createElement('p'); p.className = 'hint'; p.textContent = allItems.length ? 'Brak wyników.' : 'Lista jest pusta.'; box.appendChild(p); return; }
-  list.forEach(i => {
-    const [cls, txt] = chipFor(i.deadline);
-    const c = document.createElement('div'); c.className = 'card';
-    const h = document.createElement('h3'); h.textContent = i.name;
-    const m = document.createElement('div'); m.className = 'meta';
-    m.textContent = (i.state === 'otwarte' ? 'Otwarte ' + fmtPL(i.openedOn) + ' (' + i.openDays + ' dni)' : 'Zamknięte') + ' · termin ' + fmtPL(i.deadline) + (i.notes ? ' · ' + i.notes : '');
-    const row = document.createElement('div'); row.className = 'row';
-    const chip = document.createElement('span'); chip.className = 'chip ' + cls; chip.textContent = txt;
-    const b = document.createElement('button'); b.className = 'secondary'; b.type = 'button'; b.textContent = 'Zużyty / wyrzucony';
-    b.onclick = async () => {
-      if(!confirm('Oznaczyć "' + i.name + '" jako zużyty lub wyrzucony?')) return;
-      try{ await api('consume', {id: i.id}); allItems = allItems.filter(x => x.id !== i.id); renderItems(); toast('Usunięto z listy.'); }
-      catch(e){ toast(e.message); }
-    };
-    row.append(chip, b);
-    c.append(h, m, row); box.appendChild(c);
+  groupItems(list).forEach(g => {
+    const first = g[0];
+    const card = document.createElement('div'); card.className = 'card';
+    if(g.length === 1){
+      const h = document.createElement('h3'); h.textContent = first.name;
+      card.append(h, packRow(first, true));
+    }else{
+      const [cls, txt] = chipFor(first.deadline);
+      const det = document.createElement('details');
+      const sum = document.createElement('summary'); sum.className = 'sum';
+      const h = document.createElement('h3'); h.textContent = first.name;
+      const m = document.createElement('div'); m.className = 'meta';
+      m.textContent = g.length + ' ' + plural(g.length) + ' · najwcześniej ' + fmtPL(first.deadline);
+      const chip = document.createElement('span'); chip.className = 'chip ' + cls; chip.textContent = txt;
+      sum.append(h, m, chip);
+      det.appendChild(sum);
+      g.forEach(i => det.appendChild(packRow(i, false)));
+      card.appendChild(det);
+    }
+    box.appendChild(card);
   });
 }
 async function loadList(){
@@ -508,6 +554,7 @@ $('#btnTorch').onclick = async () => {
   try{ await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:torchOn}]}); }catch(e){ toast('Latarka niedostępna.'); }
 };
 $('#btnScan').onclick = startScan;
+$('#fab').onclick = () => { showTab(false); startScan(); };
 $('#btnCloseScan').onclick = stopScan;
 
 // ---- odczyt ze zdjęcia (natywny aparat ma lepszy autofokus) ----
