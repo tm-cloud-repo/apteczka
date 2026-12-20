@@ -50,6 +50,8 @@ nav button.on{color:var(--accent);font-weight:700}
 #scanMsg{position:absolute;left:16px;right:16px;top:max(16px,env(safe-area-inset-top));color:#fff;text-align:center;font-size:15px;text-shadow:0 1px 3px #000}
 #scanBtns{position:absolute;left:16px;right:16px;bottom:max(24px,env(safe-area-inset-bottom));display:flex;gap:12px}
 #scanBtns button{flex:1;padding:14px;border:0;border-radius:12px;font-weight:600;background:rgba(255,255,255,.92);color:#111}
+#zoomBox{position:absolute;left:24px;right:24px;bottom:calc(max(24px,env(safe-area-inset-bottom)) + 72px)}
+#zoomBox input{margin:0;padding:0;border:0;background:transparent}
 dialog{width:min(92vw,520px);border:0;border-radius:16px;padding:18px;background:var(--card);color:var(--text)}
 dialog::backdrop{background:rgba(0,0,0,.5)}
 dialog h2{margin:0 0 4px;font-size:18px}
@@ -66,6 +68,8 @@ dialog h2{margin:0 0 4px;font-size:18px}
 <main>
   <section id="viewAdd">
     <button class="primary big" id="btnScan" type="button">Skanuj kod z opakowania</button>
+    <button class="secondary" id="btnPhoto" type="button" style="width:100%;margin-top:8px">Zrób zdjęcie kodu (lepsza ostrość)</button>
+    <input id="photoIn" type="file" accept="image/*" capture="environment" hidden>
     <p class="hint">Kod 2D (kwadracik) ma w sobie datę ważności. Zwykły kod kreskowy też działa, ale datę wpiszesz sam.</p>
 
     <form id="form" autocomplete="off">
@@ -126,6 +130,7 @@ dialog h2{margin:0 0 4px;font-size:18px}
   <video id="video" playsinline muted></video>
   <div id="reticle"></div>
   <div id="scanMsg">Skieruj aparat na kod na pudełku</div>
+  <div id="zoomBox" hidden><input id="zoom" type="range" aria-label="Zoom"></div>
   <div id="scanBtns">
     <button id="btnTorch" type="button" hidden>Latarka</button>
     <button id="btnCloseScan" type="button">Zamknij</button>
@@ -172,6 +177,13 @@ function yymmddToISO(v){
 function normGTIN(digits){
   if(!/^\d{8,14}$/.test(digits)) return null;
   return digits.padStart(14,'0');
+}
+function gtinCheckOK(digits){
+  if(!/^\d{8,14}$/.test(digits)) return false;
+  const d = digits.split('').map(Number), chk = d.pop();
+  let sum = 0, w = 3;
+  for(let i = d.length-1; i >= 0; i--){ sum += d[i]*w; w = (w===3 ? 1 : 3); }
+  return (10 - sum % 10) % 10 === chk;
 }
 function parseCode(raw){
   const GS = '\x1d';
@@ -420,7 +432,7 @@ $('#cfgTest').onclick = async () => {
 };
 
 // ---- skaner ----
-let stream = null, detector = null, scanning = false, eanTimer = null, eanCandidate = null;
+let stream = null, detector = null, scanning = false, eanTimer = null, eanCandidate = null, hintTimer = null;
 async function startScan(){
   if(!('BarcodeDetector' in window)){
     toast('Ta przeglądarka nie umie skanować. Użyj Chrome na Androidzie albo wpisz kod ręcznie.');
@@ -428,9 +440,9 @@ async function startScan(){
   }
   try{
     const supported = await BarcodeDetector.getSupportedFormats();
-    const want = ['data_matrix','ean_13','ean_8','upc_a','code_128'].filter(f => supported.includes(f));
+    const want = ['data_matrix','ean_13','ean_8'].filter(f => supported.includes(f));
     detector = new BarcodeDetector({formats: want});
-    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}, width:{ideal:1920}, height:{ideal:1080}}, audio:false});
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}, width:{ideal:1920}, height:{ideal:1080}, advanced:[{focusMode:'continuous'}]}, audio:false});
   }catch(e){
     toast('Nie mam dostępu do aparatu. Zezwól na aparat w ustawieniach strony.');
     return;
@@ -440,11 +452,34 @@ async function startScan(){
   const track = stream.getVideoTracks()[0];
   const caps = track.getCapabilities ? track.getCapabilities() : {};
   $('#btnTorch').hidden = !caps.torch;
+  $('#scanMsg').textContent = 'Skieruj aparat na kod. Trzymaj telefon ok. 15 cm od pudełka.';
+  if(caps.focusMode && caps.focusMode.includes('continuous')){
+    track.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
+  }
+  const zb = $('#zoomBox'), z = $('#zoom');
+  if(caps.zoom){
+    z.min = caps.zoom.min; z.max = caps.zoom.max; z.step = caps.zoom.step || 0.1;
+    z.value = Math.min(caps.zoom.max, Math.max(caps.zoom.min, 2));
+    z.oninput = () => track.applyConstraints({advanced:[{zoom:parseFloat(z.value)}]}).catch(()=>{});
+    z.oninput();
+    zb.hidden = false;
+  } else { zb.hidden = true; }
+  $('#video').onclick = async () => {
+    if(!(caps.focusMode && caps.focusMode.includes('single-shot'))) return;
+    try{
+      await track.applyConstraints({advanced:[{focusMode:'single-shot'}]});
+      setTimeout(() => track.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{}), 800);
+    }catch(e){}
+  };
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => {
+    if(scanning && !eanCandidate) $('#scanMsg').textContent = 'Nie widzę kodu. Odsuń telefon, przybliż suwakiem, doświetl latarką albo zamknij i użyj "Zrób zdjęcie kodu".';
+  }, 7000);
   scanning = true; eanCandidate = null;
   scanLoop();
 }
 function stopScan(){
-  scanning = false; clearTimeout(eanTimer);
+  scanning = false; clearTimeout(eanTimer); clearTimeout(hintTimer); $('#zoomBox').hidden = true;
   if(stream){ stream.getTracks().forEach(t => t.stop()); stream = null; }
   $('#scanner').style.display = 'none';
 }
@@ -458,7 +493,7 @@ async function scanLoop(){
     const codes = await detector.detect($('#video'));
     const dm = codes.find(c => c.format === 'data_matrix');
     if(dm){ finishScan(dm.rawValue); return; }
-    const ean = codes.find(c => c.format !== 'data_matrix');
+    const ean = codes.find(c => c.format !== 'data_matrix' && gtinCheckOK(c.rawValue));
     if(ean && !eanCandidate){
       eanCandidate = ean.rawValue;
       $('#scanMsg').textContent = 'Mam kod kreskowy. Szukam jeszcze kodu 2D z datą…';
@@ -474,6 +509,29 @@ $('#btnTorch').onclick = async () => {
 };
 $('#btnScan').onclick = startScan;
 $('#btnCloseScan').onclick = stopScan;
+
+// ---- odczyt ze zdjęcia (natywny aparat ma lepszy autofokus) ----
+async function detectFromPhoto(file){
+  if(!('BarcodeDetector' in window)){ toast('Ta przeglądarka nie umie czytać kodów. Użyj Chrome na Androidzie.'); return; }
+  toast('Czytam zdjęcie…');
+  try{
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+    const supported = await BarcodeDetector.getSupportedFormats();
+    const det = new BarcodeDetector({formats: ['data_matrix','ean_13','ean_8'].filter(f => supported.includes(f))});
+    const codes = await det.detect(cv);
+    const dm = codes.find(c => c.format === 'data_matrix');
+    const ean = codes.find(c => c.format !== 'data_matrix' && gtinCheckOK(c.rawValue));
+    const pick = dm || ean;
+    if(!pick){ toast('Nie znalazłem kodu na zdjęciu. Zrób ostre zdjęcie z ok. 10–15 cm, kod ma zajmować sporą część kadru.'); return; }
+    applyCode(pick.rawValue);
+  }catch(e){ toast('Nie udało się odczytać zdjęcia.'); }
+}
+$('#btnPhoto').onclick = () => $('#photoIn').click();
+$('#photoIn').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if(f) detectFromPhoto(f); };
 
 // ---- start ----
 setOpen(false);
