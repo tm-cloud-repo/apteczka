@@ -1,6 +1,6 @@
 // Prosty service worker: aplikacja uruchamia się też bez internetu.
 // Zapytania do arkusza Google (inna domena) nigdy nie są cache'owane.
-const CACHE = 'apteczka-v1';
+const CACHE = 'apteczka-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
